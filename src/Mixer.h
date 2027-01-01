@@ -139,6 +139,18 @@ struct Strip : Component, Timer
     void timerCallback() override
     {
         if (! isShowing()) return;
+        auto sync = [] (Slider& knob, float value)
+        {
+            if (! knob.isMouseButtonDown() && ! knob.hasKeyboardFocus (true))
+                knob.setValue (value, dontSendNotification);
+        };
+        sync (high, mix->high);
+        sync (mid, mix->mid);
+        sync (frequency, mix->freq);
+        sync (low, mix->low);
+        sync (pan, mix->pan);
+        sync (send, mix->send);
+        if (! master) sync (fader, mix->db);
         if (master && ! fader.isMouseButtonDown())
             fader.setValue (masterDb(), dontSendNotification);
         auto& meter = master ? session.player.meter : mix->meter;

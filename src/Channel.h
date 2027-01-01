@@ -7,11 +7,13 @@ using namespace juce;
 struct Meter
 {
     std::atomic<float> peak[2] {};
+    std::atomic<float> rackPeak[2] {};
     void measure (const AudioBuffer<float>& audio)
     {
         for (int c = 0; c < jmin (2, audio.getNumChannels()); ++c)
         {
             auto value = audio.getMagnitude (c, 0, audio.getNumSamples());
+            if (value > rackPeak[c].load()) rackPeak[c] = value;
             if (value > peak[c].load()) peak[c] = value;
         }
     }

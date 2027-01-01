@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Jamitosis VERSION 1.2.0 LANGUAGES C CXX)
+project(Jamitosis VERSION 1.3.0 LANGUAGES C CXX)
 include(FetchContent)
 FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
     GIT_TAG 8.0.6 GIT_SHALLOW TRUE)
@@ -14,3 +14,5 @@ if(APPLE)
     target_sources(Jamitosis PRIVATE src/Login.mm)
     target_link_libraries(Jamitosis PRIVATE "-framework ServiceManagement")
 endif()
+juce_add_binary_data(Hardware SOURCES assets/hardware.png)
+target_link_libraries(Jamitosis PRIVATE Hardware)

@@ -9,6 +9,7 @@ using Xml = std::unique_ptr<XmlElement>;
 struct Player : AudioProcessorPlayer
 {
     std::atomic<float> gain { 0.5f };
+    std::atomic<unsigned> held[128] {};
     std::atomic<bool> activity { false };
     Meter meter;
     float last = 0;
@@ -27,6 +28,15 @@ struct Player : AudioProcessorPlayer
     void handleIncomingMidiMessage (MidiInput* source, const MidiMessage& msg) override
     {
         activity = true;
+        // Mirror physical keys for display without echoing MIDI into the player.
+        if (msg.getChannel() > 0)
+        {
+            const unsigned mask = 1u << (msg.getChannel()-1);
+            if (msg.isNoteOn()) held[msg.getNoteNumber()].fetch_or (mask);
+            else if (msg.isNoteOff()) held[msg.getNoteNumber()].fetch_and (~mask);
+            else if (msg.isAllNotesOff() || msg.isAllSoundOff())
+                for (auto& key : held) key.fetch_and (~mask);
+        }
         AudioProcessorPlayer::handleIncomingMidiMessage (source, msg);
     }
 
@@ -73,7 +83,7 @@ struct Slot
     Graph::Node::Ptr node;
     std::unique_ptr<Editor> editor;
     bool bypass = false;
-    bool reopen = false;
+    bool reopen = false, folded = false;
     std::shared_ptr<Mix> mix = std::make_shared<Mix>();
     Graph::Node::Ptr strip, feed;
 
@@ -100,6 +110,7 @@ struct Rack
     Graph graph;
     Graph::Node::Ptr midi, output;
     std::vector<Slot> slots;
+    bool foldInserts = false, foldReturns = false;
     std::shared_ptr<Mix> master = std::make_shared<Mix>();
     Graph::Node::Ptr bus;
     using IO = Graph::AudioGraphIOProcessor;
@@ -196,6 +207,7 @@ struct Rack
         auto node = graph.addNode (std::move (p), {}, batch);
         Slot slot {desc, node, nullptr, state && state->getBoolAttribute ("bypass")};
         if (state) slot.mix->load (*state);
+        slot.folded = state && state->getBoolAttribute ("folded");
         slot.strip = graph.addNode (std::make_unique<Channel> (slot.mix), {}, batch);
         if (! instrument) slot.feed = graph.addNode (std::make_unique<Channel> (slot.mix, true), {}, batch);
         slots.insert (instrument ? slots.begin() : slots.end(), std::move (slot));
@@ -208,12 +220,15 @@ struct Rack
         auto xml = std::make_unique<XmlElement> ("rack");
         xml->setAttribute ("version", 2);
         master->save (*xml);
+        xml->setAttribute ("foldInserts", foldInserts);
+        xml->setAttribute ("foldReturns", foldReturns);
         xml->setAttribute ("gain", (double) gain);
         for (auto& s : slots)
         {
             auto* item = xml->createNewChildElement ("device");
             item->addChildElement (s.desc.createXml().release());
             s.mix->save (*item);
+            item->setAttribute ("folded", s.folded);
             item->setAttribute ("bypass", s.bypass);
             item->setAttribute ("open", s.reopen || (s.editor && s.editor->isVisible()));
             MemoryBlock data;

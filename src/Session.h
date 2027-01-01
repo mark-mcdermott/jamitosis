@@ -9,6 +9,8 @@ inline String restore (Rack& next, VST3PluginFormat& format, const XmlElement& x
     if (! xml.hasTagName ("rack") || (version != 1 && version != 2))
         return "Unsupported session";
     next.master->load (xml);
+    next.foldInserts = xml.getBoolAttribute ("foldInserts");
+    next.foldReturns = xml.getBoolAttribute ("foldReturns");
     for (auto* item : xml.getChildIterator())
     {
         PluginDescription desc;

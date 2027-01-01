@@ -63,3 +63,11 @@ Open **Mixer** from the rack or tray. Closing the console keeps its processing a
 - **Master** follows the rack and tray volume. The stereo meters show peak levels and briefly flag clipping. Boosting EQ or summing returns can clip, so leave headroom.
 
 Run the executable with `--check` alone for deterministic offline mixer tests without installed plug-ins.
+
+## V1.3 full rack
+
+Click a device header to fold it or open its channel controls. **Editor** opens the native VST3 window. Drag an effect header within its group to reorder it. Click **Inserts** or **Send returns** to fold a whole group. The cables show the serial chain and the parallel return branch. Change routing in **Mixer**.
+
+The rack and mixer share EQ, balance, send and level settings. Double-click a dial to reset it. Save or update a favorite to keep the fold layout with that sound. **Keys** shows or hides the playable piano independently of the favorite. The piano also displays incoming notes.
+
+The native rack uses an original generated material atlas embedded at build time. No external asset folder is needed at runtime.

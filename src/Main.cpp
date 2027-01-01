@@ -4,7 +4,7 @@ using namespace jam;
 struct App : JUCEApplication
 {
     const String getApplicationName() override { return "Jamitosis"; }
-    const String getApplicationVersion() override { return "1.2.0"; }
+    const String getApplicationVersion() override { return "1.3.0"; }
     bool moreThanOneInstanceAllowed() override
     {
         auto command = getCommandLineParameterArray()[0];
@@ -17,10 +17,10 @@ struct App : JUCEApplication
             setUsingNativeTitleBar (true);
             setContentOwned (new Panel (folder), true);
             setResizable (true, false);
-            setResizeLimits (700, 460, 1800, 1400);
+            setResizeLimits (700, 500, 1800, 1400);
             auto& prefs = *static_cast<Panel*> (getContentComponent())->s.settings;
             if (! restoreWindowStateFromString (prefs.getStringAttribute ("window")))
-                centreWithSize (740, 540);
+                centreWithSize (922, 704);
             if (! prefs.getBoolAttribute ("startHidden")) setVisible (true);
         }
         ~Window() override
@@ -87,6 +87,39 @@ struct App : JUCEApplication
                 }
                 panel.name.setText (i == 1 ? "Dry" : "Wet");
                 panel.saveFavorite (false);
+            }
+            auto& face = panel.face;
+            face.finishDrag (1, 1);
+            bool rackOK = face.rows.size() == 2 && face.rows[1]->dials.isEmpty();
+            host.rack->foldReturns = true;
+            face.rebuild (face.getWidth(), face.visibleHeight);
+            rackOK &= face.rows.size() == 1;
+            auto saved = host.rack->snapshot (host.player.gain.load());
+            rackOK &= saved->getBoolAttribute ("foldReturns") && saved->getChildElement (1)->getBoolAttribute ("folded");
+            host.rack->foldReturns = false;
+            face.finishDrag (1, 1);
+            face.rows[1]->dials[1]->setValue (4, sendNotificationSync);
+            rackOK &= host.rack->slots[1].mix->mid == 4;
+
+            // Use a second instance to verify that a drag carries the effect's own state.
+            auto& rack = *host.rack;
+            const auto description = rack.slots[1].desc;
+            if (rack.insert (host.format, description, false, host.rate(), host.block()).isEmpty())
+            {
+                rack.slots[2].mix->parallel = true;
+                rack.wire();
+                panel.refresh();
+                const auto original = rack.slots[1].node;
+                face.finishDrag (1, 2);
+                rackOK &= rack.slots[2].node == original && rack.slots[2].mix->mid == 4
+                          && rack.slots[1].mix->mid == 0 && face.rows[2]->mix == rack.slots[2].mix;
+            }
+            else rackOK = false;
+            if (! rackOK)
+            {
+                setApplicationReturnValue (12);
+                quit();
+                return;
             }
             panel.startup.setSelectedId (10 + panel.sounds.getSelectedItemIndex(), sendNotificationSync);
             panel.sounds.setSelectedItemIndex (panel.ids.indexOf (

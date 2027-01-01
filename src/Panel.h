@@ -1,10 +1,16 @@
 #pragma once
-#include "Mixer.h"
+#include "RackFace.h"
 
 namespace jam {
-struct Panel : Component, Timer, ListBoxModel
+struct Panel : Component, Timer, MidiKeyboardState::Listener
 {
     Session s;
+    Hardware hw;
+    RackFace face {s, hw};
+    Viewport view;
+    MidiKeyboardState keys;
+    Piano piano {keys};
+    TextButton keysButton {"Keys"};
     ComboBox sounds, startup;
     TextEditor name;
     TextButton saveAs {"Save new"}, update {"Update"}, erase {"Delete"}, instrument {"Choose instrument"},
@@ -13,7 +19,7 @@ struct Panel : Component, Timer, ListBoxModel
     Slider gain;
     TextButton mixerButton {"Mixer"};
     std::unique_ptr<Mixer> mixer;
-    ListBox list {"Rack", this};
+
     StringArray ids;
     std::unique_ptr<DialogWindow> settingsWindow;
     int ticks = 0;
@@ -22,20 +28,41 @@ struct Panel : Component, Timer, ListBoxModel
 
     explicit Panel (File folder) : s (folder)
     {
-        setSize (740, 540);
+        setLookAndFeel (&hw);
+        keys.addListener (this);
+        view.setViewedComponent (&face, false);
+        view.setScrollBarsShown (true, false);
+        view.setScrollBarThickness (10);
+        view.setScrollOnDragMode (Viewport::ScrollOnDragMode::never);
+        face.changed = [this] { refresh(); };
+        keysButton.setClickingTogglesState (true);
+        keysButton.setToggleState (s.settings->getBoolAttribute ("keys", true), dontSendNotification);
+        keysButton.onClick = [this]
+        {
+            keys.allNotesOff (0);
+            s.settings->setAttribute ("keys", keysButton.getToggleState());
+            resized();
+            repaint();
+        };
+        saveAs.setColour (TextButton::buttonColourId, hw.mint);
+        saveAs.setColour (TextButton::textColourOffId, ink);
+        panic.setColour (TextButton::textColourOffId, Colour (0xffffa891));
+        setSize (922, 704);
         for (Component* c : std::initializer_list<Component*> {&sounds, &startup, &name, &saveAs,
              &update, &erase, &instrument, &effect, &audio, &panic, &retry, &status, &level, &startLabel,
-             &signal, &gain, &list}) addAndMakeVisible (c);
+             &signal, &gain, &view, &keysButton, &piano}) addAndMakeVisible (c);
         addAndMakeVisible (mixerButton);
         mixerButton.onClick = [this]
         {
             s.settings->setAttribute ("mixer", ! (mixer && mixer->isVisible()));
             updateMixer();
         };
-        list.setColour (ListBox::backgroundColourId, ink);
-        list.setRowHeight (60);
+        piano.setVisible (keysButton.getToggleState());
         signal.setText ("MIDI", dontSendNotification);
         sounds.setTextWhenNothingSelected ("Favorites");
+        name.setJustification (Justification::centredLeft);
+        name.setIndents (8, 0);
+        name.setFont (FontOptions (15));
         name.setTextToShowWhenEmpty ("Name this sound", Colours::grey);
         level.setText ("Master", dontSendNotification);
         startLabel.setText ("On launch", dontSendNotification);
@@ -109,7 +136,22 @@ struct Panel : Component, Timer, ListBoxModel
         startTimer (125);
     }
 
-    ~Panel() override { stopTimer(); list.setModel (nullptr); }
+    ~Panel() override
+    {
+        stopTimer();
+        keys.allNotesOff (0);
+        keys.removeListener (this);
+        view.setViewedComponent (nullptr);
+        setLookAndFeel (nullptr);
+    }
+
+    void sendKey (MidiMessage m)
+    {
+        m.setTimeStamp (Time::getMillisecondCounterHiRes()/1000.0);
+        s.player.handleIncomingMidiMessage (nullptr, m);
+    }
+    void handleNoteOn (MidiKeyboardState*, int c, int n, float v) override { sendKey (MidiMessage::noteOn (c,n,v)); }
+    void handleNoteOff (MidiKeyboardState*, int c, int n, float) override { sendKey (MidiMessage::noteOff (c,n)); }
 
     void message (String text) { status.setText (text, dontSendNotification); }
 
@@ -197,8 +239,7 @@ struct Panel : Component, Timer, ListBoxModel
     {
         resized();
         updateMixer();
-        list.updateContent();
-        list.repaint();
+        instrument.setButtonText (getNumRows() ? "Change instrument" : "Choose instrument");
         gain.setValue (s.player.gain.load() * 100, dontSendNotification);
         effect.setEnabled (getNumRows() > 0);
         saveAs.setEnabled (getNumRows() > 0);
@@ -246,48 +287,13 @@ struct Panel : Component, Timer, ListBoxModel
             });
     }
 
-    int getNumRows() override { return (int) s.rack->slots.size(); }
-
-    void paintListBoxItem (int i, Graphics& g, int w, int h, bool) override
-    {
-        if (i >= getNumRows()) return;
-        auto& slot = s.rack->slots[(size_t) i];
-        g.setColour (slate);
-        g.fillRoundedRectangle (0, 2, (float) w, (float) h - 4, 8);
-        g.setColour (mint);
-        g.drawText (i ? "FX " + String (i) : "INST", 14, 0, 48, h, Justification::centredLeft);
-        g.setColour (Colours::white);
-        g.setFont (FontOptions (17));
-        g.drawText (slot.desc.name, 72, 0, w - 420, h, Justification::centredLeft);
-        StringArray buttons {"Editor", slot.bypass ? "Bypassed" : "Active", "Up", "Down", "Remove"};
-        g.setFont (FontOptions (14));
-        for (int b = 0; b < (i ? 5 : 1); ++b)
-        {
-            g.setColour (b == 1 && ! slot.bypass ? mint : Colours::whitesmoke);
-            g.drawText (buttons[b], w - 340 + 68*b, 0, 68, h, Justification::centred);
-        }
-    }
-
-    void listBoxItemClicked (int i, const MouseEvent& e) override
-    {
-        auto& slots = s.rack->slots;
-        auto& item = slots[(size_t) i];
-        int x = e.x - list.getRowPosition (i, true).getWidth() + 340;
-        if (x < 68) { item.show(); return; }
-        if (! i) return;
-        switch (x / 68)
-        {
-            case 1: item.bypass = ! item.bypass; break;
-            case 2: if (i > 1) std::swap (item, slots[(size_t) i - 1]); break;
-            case 3: if (i + 1 < getNumRows()) std::swap (item, slots[(size_t) i + 1]); break;
-            case 4: s.rack->remove ((size_t) i); break;
-        }
-        s.rack->wire();
-        refresh();
-    }
+    int getNumRows() const { return (int) s.rack->slots.size(); }
 
     void timerCallback() override
     {
+        if (isShowing()) face.tick();
+        piano.sync (s.player);
+        mixerButton.setToggleState (mixer && mixer->isVisible(), dontSendNotification);
         const bool active = s.player.activity.exchange (false);
         if (active != midiActive)
         {
@@ -308,41 +314,75 @@ struct Panel : Component, Timer, ListBoxModel
 
     void paint (Graphics& g) override
     {
-        g.fillAll (ink);
-        g.setColour (midiActive ? mint : Colour (0xff515963));
-        g.fillEllipse ((float) signal.getRight(), (float) signal.getBounds().getCentreY() - 3.5f, 7.0f, 7.0f);
-        g.setColour (mint);
-        g.setFont (FontOptions (27, Font::bold));
-        g.drawText ("jamitosis", 24, 12, 200, 40, Justification::centredLeft);
-        if (! getNumRows())
+        int w = getWidth(), h = getHeight();
+        g.fillAll (Colour (0xff090c0e));
+        hw.plate (g, {0,0,w,60});
+        hw.plate (g, {0,61,w,58}, 272);
+        hw.plate (g, {0,h-79,w,79}, 130);
+        for (int x : {0, w-21})
         {
-            g.setColour (Colours::lightgrey);
-            g.setFont (FontOptions (16));
-            g.drawText ("Choose an instrument or load a favorite to play.", 24, 166, 600, 36, Justification::centredLeft);
+            g.drawImage (hw.wood,x,119,21,h-198,x ? 220 : 34,0,38,600);
+            for (int i : {0,1,18,19,20})
+            {
+                g.setColour (i == 1 ? Colour (0x60ffdfb0) : Colour (0x78000000));
+                g.fillRect (x+i,119,1,h-198);
+            }
+            for (int y : {132,h-92})
+            {
+                g.setColour (Colour (0xff151516));
+                g.fillEllipse (x+6.f,y-4.f,9,9);
+                g.setColour (Colour (0xff858284));
+                g.drawLine (x+8.f,y+3.f,x+13.f,y-2.f,1.3f);
+            }
+        }
+        g.setColour (midiActive ? mint : Colour (0xff50585d));
+        g.fillEllipse (signal.getRight()+1.f,27.f,7,7);
+        g.setColour (hw.mint);
+        for (int i = 0; i < 5; ++i)
+        {
+            const int heights[] {10,20,31,14,22};
+            g.fillRoundedRectangle (21.f+i*6,30.f-heights[i]*.5f,3.6f,heights[i],1.8f);
+        }
+        g.setFont (FontOptions (29, Font::bold));
+        g.drawText ("jamitosis", 59,6,175,44,Justification::centredLeft);
+        g.setColour (hw.ivory);
+        g.setFont (FontOptions (12, Font::bold));
+        g.drawText ("DEVICE RACK",38,120,99,45,Justification::centredLeft);
+        if (keysButton.getToggleState())
+        {
+            g.setColour (Colour (0xff75212b));
+            g.fillRect (22, piano.getY()-4, w-44, 4);
         }
     }
 
     void resized() override
     {
         int w = getWidth(), h = getHeight();
-        signal.setBounds (w-290, 16, 46, 32);
-        audio.setBounds (w-226, 16, 120, 32);
-        panic.setBounds (w-98, 16, 74, 32);
-        sounds.setBounds (24, 68, 210, 34);
-        name.setBounds (242, 68, w-534, 34);
-        saveAs.setBounds (w-284, 68, 92, 34);
-        erase.setBounds (w-98, 68, 74, 34);
-        update.setBounds (w-184, 68, 78, 34);
-        instrument.setBounds (24, 122, 164, 32);
-        effect.setBounds (196, 122, 98, 32);
-        mixerButton.setBounds (302, 122, 90, 32);
-        retry.setBounds (w-170, 122, 146, 32);
-        list.setBounds (24, getNumRows() ? 168 : 210, w-48, h-318);
-        startLabel.setBounds (20, h-91, 82, 32);
-        startup.setBounds (104, h-91, 182, 32);
-        level.setBounds (w-326, h-91, 62, 32);
-        gain.setBounds (w-260, h-91, 236, 32);
-        status.setBounds (20, h-48, w-40, 32);
+        signal.setBounds (w-430,14,44,32);
+        keysButton.setBounds (w-362,14,61,32);
+        mixerButton.setBounds (w-294,14,71,32);
+        audio.setBounds (w-216,14,117,32);
+        panic.setBounds (w-92,14,71,32);
+        int pick = (w-306)/2;
+        sounds.setBounds (21,72,pick,35);
+        name.setBounds (29+pick,72,w-300-pick,35);
+        saveAs.setBounds (w-263,72,84,35);
+        update.setBounds (w-172,72,74,35);
+        erase.setBounds (w-91,72,70,35);
+        instrument.setBounds (w-307,127,157,30);
+        effect.setBounds (w-143,127,106,30);
+        retry.setBounds (146,127,142,30);
+        bool show = keysButton.getToggleState();
+        piano.setVisible (show);
+        int keyHeight = show ? jlimit (60,103,h/7) : 0;
+        piano.setBounds (22,h-81-keyHeight,w-44,keyHeight);
+        view.setBounds (22,165,w-44,h-252-keyHeight);
+        face.rebuild (view.getWidth()-10, view.getHeight());
+        startLabel.setBounds (17,h-71,80,32);
+        startup.setBounds (99,h-71,w/3,32);
+        level.setBounds (w/2+15,h-71,65,32);
+        gain.setBounds (w/2+80,h-71,w-w/2-99,32);
+        status.setBounds (17,h-37,w-34,30);
     }
 };
 }
