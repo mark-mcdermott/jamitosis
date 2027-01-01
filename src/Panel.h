@@ -7,7 +7,7 @@ struct Panel : Component, Timer, ListBoxModel
     Session s;
     ComboBox sounds, startup;
     TextEditor name;
-    TextButton saveAs {"Save new"}, update {"Update"}, instrument {"Choose instrument"},
+    TextButton saveAs {"Save new"}, update {"Update"}, erase {"Delete"}, instrument {"Choose instrument"},
                effect {"+ Effect"}, audio {"Audio & MIDI"}, panic {"Panic"}, retry {"Reload session"};
     Label status, level, startLabel, signal;
     Slider gain;
@@ -21,7 +21,7 @@ struct Panel : Component, Timer, ListBoxModel
     {
         setSize (740, 540);
         for (Component* c : std::initializer_list<Component*> {&sounds, &startup, &name, &saveAs,
-             &update, &instrument, &effect, &audio, &panic, &retry, &status, &level, &startLabel,
+             &update, &erase, &instrument, &effect, &audio, &panic, &retry, &status, &level, &startLabel,
              &signal, &gain, &list}) addAndMakeVisible (c);
         list.setColour (ListBox::backgroundColourId, ink);
         list.setRowHeight (60);
@@ -47,6 +47,20 @@ struct Panel : Component, Timer, ListBoxModel
         };
         saveAs.onClick = [this] { saveFavorite (false); };
         update.onClick = [this] { saveFavorite (true); };
+        erase.setColour (TextButton::textColourOffId, Colour (0xffffaaa5));
+        erase.onClick = [this]
+        {
+            const auto id = ids[sounds.getSelectedItemIndex()];
+            if (id.isEmpty()) return;
+            String prompt = "Delete “" + sounds.getText() + "” from Favorites? The current rack will stay open.";
+            if (isStartup (id)) prompt += " Startup will switch to Resume last session.";
+            AlertWindow::showOkCancelBox (MessageBoxIconType::WarningIcon, "Delete favorite?",
+                prompt, "Delete", "Cancel", this,
+                ModalCallbackFunction::create ([safe = SafePointer<Panel> (this), id] (int result)
+                {
+                    if (safe && result == 1) safe->deleteFavorite (id);
+                }));
+        };
         instrument.onClick = [this] { browse (true); };
         effect.onClick = [this] { browse (false); };
         panic.onClick = [this] { s.player.panic(); };
@@ -109,6 +123,36 @@ struct Panel : Component, Timer, ListBoxModel
         startup.setSelectedId (mode == 2 ? (index < 0 ? 0 : 10 + index) : mode, dontSendNotification);
     }
 
+    bool isStartup (const String& id) const
+    {
+        return s.settings->getIntAttribute ("mode") == 2
+            && s.settings->getStringAttribute ("startup") == id;
+    }
+
+    void deleteFavorite (const String& id)
+    {
+        if (id.isEmpty() || ! ids.contains (id)) return;
+        auto file = s.favorite (id);
+        auto archive = s.dir.getChildFile ("Deleted");
+        if (archive.createDirectory().failed() || ! file.moveFileTo (archive.getNonexistentChildFile (
+                file.getFileNameWithoutExtension(), ".xml")))
+        {
+            message ("Could not delete favorite");
+            return;
+        }
+        const bool resetStartup = isStartup (id);
+        if (resetStartup) s.settings->setAttribute ("mode", 1);
+        if (s.settings->getStringAttribute ("startup") == id)
+            s.settings->removeAttribute ("startup");
+        auto selected = ids[sounds.getSelectedItemIndex()];
+        refreshFavorites (selected == id ? String() : selected);
+        if (resetStartup) s.save();
+        const bool failed = s.warning.isNotEmpty();
+        refresh();
+        if (! failed) message (resetStartup ? "Deleted favorite. Startup will resume the last session."
+                                           : "Deleted favorite");
+    }
+
     void saveFavorite (bool replace)
     {
         auto title = name.getText().trim();
@@ -133,6 +177,7 @@ struct Panel : Component, Timer, ListBoxModel
         gain.setValue (s.player.gain.load() * 100, dontSendNotification);
         effect.setEnabled (getNumRows() > 0);
         saveAs.setEnabled (getNumRows() > 0);
+        erase.setEnabled (sounds.getSelectedId() > 0);
         update.setEnabled (getNumRows() > 0 && sounds.getSelectedId() > 0);
         retry.setVisible (s.protect);
         message (s.warning.isNotEmpty() ? s.warning : s.devices.getCurrentAudioDevice()
@@ -252,9 +297,10 @@ struct Panel : Component, Timer, ListBoxModel
         audio.setBounds (w-226, 16, 120, 32);
         panic.setBounds (w-98, 16, 74, 32);
         sounds.setBounds (24, 68, 210, 34);
-        name.setBounds (242, 68, w-452, 34);
-        saveAs.setBounds (w-202, 68, 92, 34);
-        update.setBounds (w-102, 68, 78, 34);
+        name.setBounds (242, 68, w-534, 34);
+        saveAs.setBounds (w-284, 68, 92, 34);
+        erase.setBounds (w-98, 68, 74, 34);
+        update.setBounds (w-184, 68, 78, 34);
         instrument.setBounds (24, 122, 164, 32);
         effect.setBounds (196, 122, 98, 32);
         retry.setBounds (w-170, 122, 146, 32);

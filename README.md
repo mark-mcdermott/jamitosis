@@ -32,6 +32,8 @@ Open Jamitosis.app or Jamitosis.exe in `build/Jamitosis_artefacts/Release`. Revi
 3. Dial in a patch, name it and click **Save new**. Add an effect, rename the combination and save again. **Update** overwrites the selected favorite. Switching favorites discards unsaved edits.
 4. Choose **Resume last session**, **Empty rack** or a named sound under **On launch**. Quit normally for a final checkpoint. Periodic checkpoints run every 15 seconds.
 
+Select a favorite and click **Delete** to remove it after confirmation. Your live rack stays open. Deleting the startup favorite switches startup to **Resume last session**. To recover a favorite, move its XML file from the local `Deleted` subfolder back to the parent folder while the app is closed.
+
 Local files live in `~/Library/Jamitosis` on macOS or `%APPDATA%\Jamitosis` on Windows. Back up this folder before testing changes. To move a favorite, copy its trusted `sound-*.xml` file while the app is closed. Plug-in versions, sample locations and licenses must be compatible. Only use trusted plug-ins and session files.
 
 ## Checks and limits

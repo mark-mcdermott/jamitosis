@@ -5,7 +5,7 @@ struct App : JUCEApplication
 {
     const String getApplicationName() override { return "Jamitosis"; }
     const String getApplicationVersion() override { return "0.1.0"; }
-    bool moreThanOneInstanceAllowed() override { return false; }
+    bool moreThanOneInstanceAllowed() override { return getCommandLineParameterArray()[0] == "--smoke"; }
     struct Window : DocumentWindow
     {
         Window (File folder) : DocumentWindow ("Jamitosis", Colour (0xff14171c), allButtons)
@@ -70,7 +70,14 @@ struct App : JUCEApplication
                 window = std::make_unique<Window> (temp);
                 auto& wet = static_cast<Panel*> (window->getContentComponent())->s;
                 ok = ok && wet.rack->slots.size() == 2 && wet.rack->slots[1].editor != nullptr;
-                std::cout << "Dry then fixed wet startup: " << (ok ? "PASS" : "FAIL") << std::endl;
+                auto& ui = *static_cast<Panel*> (window->getContentComponent());
+                const auto id = wet.settings->getStringAttribute ("startup");
+                ui.sounds.setSelectedItemIndex (ui.ids.indexOf (id), sendNotificationSync);
+                ok = ok && ui.erase.isEnabled();
+                ui.deleteFavorite (id);
+                ok = ok && ui.ids.size() == 1 && ! ui.erase.isEnabled() && ui.startup.getSelectedId() == 1
+                     && ! wet.favorite (id).exists() && wet.rack->slots.size() == 2;
+                std::cout << "Dry, fixed wet startup and favorite deletion: " << (ok ? "PASS" : "FAIL") << std::endl;
                 window.reset();
                 temp.deleteRecursively();
                 setApplicationReturnValue (ok ? 0 : 7);
