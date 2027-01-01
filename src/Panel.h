@@ -15,6 +15,7 @@ struct Panel : Component, Timer, ListBoxModel
     StringArray ids;
     std::unique_ptr<DialogWindow> settingsWindow;
     int ticks = 0;
+    bool midiActive = false;
     const Colour mint {0xff80e7bc}, ink {0xff14171c}, slate {0xff262c35};
 
     explicit Panel (File folder) : s (folder)
@@ -25,6 +26,7 @@ struct Panel : Component, Timer, ListBoxModel
              &signal, &gain, &list}) addAndMakeVisible (c);
         list.setColour (ListBox::backgroundColourId, ink);
         list.setRowHeight (60);
+        signal.setText ("MIDI", dontSendNotification);
         sounds.setTextWhenNothingSelected ("Favorites");
         name.setTextToShowWhenEmpty ("Name this sound", Colours::grey);
         level.setText ("Master", dontSendNotification);
@@ -52,7 +54,7 @@ struct Panel : Component, Timer, ListBoxModel
         {
             const auto id = ids[sounds.getSelectedItemIndex()];
             if (id.isEmpty()) return;
-            String prompt = "Delete “" + sounds.getText() + "” from Favorites? The current rack will stay open.";
+            String prompt = "Delete \"" + sounds.getText() + "\" from Favorites? The current rack will stay open.";
             if (isStartup (id)) prompt += " Startup will switch to Resume last session.";
             AlertWindow::showOkCancelBox (MessageBoxIconType::WarningIcon, "Delete favorite?",
                 prompt, "Delete", "Cancel", this,
@@ -263,7 +265,12 @@ struct Panel : Component, Timer, ListBoxModel
 
     void timerCallback() override
     {
-        signal.setText (s.player.activity.exchange (false) ? "MIDI •" : "MIDI", dontSendNotification);
+        const bool active = s.player.activity.exchange (false);
+        if (active != midiActive)
+        {
+            midiActive = active;
+            repaint (signal.getBounds().expanded (12, 0));
+        }
         if (++ticks % 8 == 0)
         {
             s.checkOutput();
@@ -279,6 +286,8 @@ struct Panel : Component, Timer, ListBoxModel
     void paint (Graphics& g) override
     {
         g.fillAll (ink);
+        g.setColour (midiActive ? mint : Colour (0xff515963));
+        g.fillEllipse ((float) signal.getRight(), (float) signal.getBounds().getCentreY() - 3.5f, 7.0f, 7.0f);
         g.setColour (mint);
         g.setFont (FontOptions (27, Font::bold));
         g.drawText ("jamitosis", 24, 12, 200, 40, Justification::centredLeft);
@@ -293,7 +302,7 @@ struct Panel : Component, Timer, ListBoxModel
     void resized() override
     {
         int w = getWidth(), h = getHeight();
-        signal.setBounds (w-290, 16, 60, 32);
+        signal.setBounds (w-290, 16, 46, 32);
         audio.setBounds (w-226, 16, 120, 32);
         panic.setBounds (w-98, 16, 74, 32);
         sounds.setBounds (24, 68, 210, 34);
