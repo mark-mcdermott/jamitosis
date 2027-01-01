@@ -1,0 +1,22 @@
+# Local configuration and credentials
+.env*
+!.env-example
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.mobileprovision
+secrets/
+
+# Local sessions, plug-ins and generated files
+*.vst3
+*.vstpreset
+*.jamitosis
+/build*/
+cmake-build-*/
+CMakeUserPresets.json
+.DS_Store
+.vs/
+*.user
+xcuserdata/
