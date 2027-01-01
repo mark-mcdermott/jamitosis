@@ -1,10 +1,10 @@
-#include "Panel.h"
+#include "Tray.h"
 #include "Test.h"
 using namespace jam;
 struct App : JUCEApplication
 {
     const String getApplicationName() override { return "Jamitosis"; }
-    const String getApplicationVersion() override { return "0.1.0"; }
+    const String getApplicationVersion() override { return "1.1.0"; }
     bool moreThanOneInstanceAllowed() override { return getCommandLineParameterArray()[0] == "--smoke"; }
     struct Window : DocumentWindow
     {
@@ -17,14 +17,26 @@ struct App : JUCEApplication
             auto& prefs = *static_cast<Panel*> (getContentComponent())->s.settings;
             if (! restoreWindowStateFromString (prefs.getStringAttribute ("window")))
                 centreWithSize (740, 540);
-            setVisible (true);
+            if (! prefs.getBoolAttribute ("startHidden")) setVisible (true);
         }
         ~Window() override
         {
             auto& prefs = *static_cast<Panel*> (getContentComponent())->s.settings;
             prefs.setAttribute ("window", getWindowStateAsString());
         }
-        void closeButtonPressed() override { JUCEApplication::quit(); }
+        std::unique_ptr<Tray> tray;
+        void attachTray()
+        {
+            tray = std::make_unique<Tray> (*this);
+            if (tray->s.hidden && ! tray->s.protect) tray->hideRack();
+            else if (! isVisible()) tray->showRack();
+        }
+        void closeButtonPressed() override
+        {
+            if (tray && tray->getNativeHandle() && tray->s.settings->getBoolAttribute ("keepRunning", true))
+                tray->hideRack();
+            else JUCEApplication::quit();
+        }
     };
     std::unique_ptr<Window> window;
     void initialise (const String&) override
@@ -71,13 +83,30 @@ struct App : JUCEApplication
                 auto& wet = static_cast<Panel*> (window->getContentComponent())->s;
                 ok = ok && wet.rack->slots.size() == 2 && wet.rack->slots[1].editor != nullptr;
                 auto& ui = *static_cast<Panel*> (window->getContentComponent());
+                window->attachTray();
+                auto* device = wet.devices.getCurrentAudioDevice();
+                auto* graph = &wet.rack->graph;
+                window->closeButtonPressed();
+                ok = ok && ! window->isVisible() && wet.hidden && device && device->isPlaying()
+                     && wet.player.getCurrentProcessor() == graph && ! wet.rack->slots[1].editor->isVisible();
+                window->tray->showRack();
+                ok = ok && window->isVisible() && ! wet.hidden && wet.rack->slots[1].editor->isVisible()
+                     && wet.player.getCurrentProcessor() == graph;
                 const auto id = wet.settings->getStringAttribute ("startup");
                 ui.sounds.setSelectedItemIndex (ui.ids.indexOf (id), sendNotificationSync);
                 ok = ok && ui.erase.isEnabled();
                 ui.deleteFavorite (id);
                 ok = ok && ui.ids.size() == 1 && ! ui.erase.isEnabled() && ui.startup.getSelectedId() == 1
                      && ! wet.favorite (id).exists() && wet.rack->slots.size() == 2;
-                std::cout << "Dry, fixed wet startup and favorite deletion: " << (ok ? "PASS" : "FAIL") << std::endl;
+                wet.settings->setAttribute ("startHidden", true);
+                window.reset();
+                window = std::make_unique<Window> (temp);
+                window->attachTray();
+                auto& background = window->tray->s;
+                ok = ok && ! window->isVisible() && background.hidden && background.rack->slots.size() == 2
+                     && ! background.rack->slots[1].editor && background.rack->slots[1].reopen;
+                window->tray->showRack();
+                std::cout << "Favorites, tray close, restore and hidden startup: " << (ok ? "PASS" : "FAIL") << std::endl;
                 window.reset();
                 temp.deleteRecursively();
                 setApplicationReturnValue (ok ? 0 : 7);
@@ -87,6 +116,12 @@ struct App : JUCEApplication
         }
         window = std::make_unique<Window> (
             File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile ("Jamitosis"));
+        window->attachTray();
+    }
+
+    void anotherInstanceStarted (const String&) override
+    {
+        if (window && window->tray) window->tray->showRack();
     }
 
     void shutdown() override { window.reset(); }

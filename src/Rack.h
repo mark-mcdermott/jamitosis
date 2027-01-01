@@ -71,9 +71,20 @@ struct Slot
     Graph::Node::Ptr node;
     std::unique_ptr<Editor> editor;
     bool bypass = false;
+    bool reopen = false;
+
+    void hideEditor()
+    {
+        if (editor && editor->isVisible())
+        {
+            reopen = true;
+            editor->setVisible (false);
+        }
+    }
 
     void show()
     {
+        reopen = false;
         if (! editor) editor = std::make_unique<Editor> (*node->getProcessor());
         editor->setVisible (true);
         editor->toFront (true);
@@ -160,7 +171,7 @@ struct Rack
             auto* item = xml->createNewChildElement ("device");
             item->addChildElement (s.desc.createXml().release());
             item->setAttribute ("bypass", s.bypass);
-            item->setAttribute ("open", s.editor && s.editor->isVisible());
+            item->setAttribute ("open", s.reopen || (s.editor && s.editor->isVisible()));
             MemoryBlock data;
             s.node->getProcessor()->getStateInformation (data);
             item->setAttribute ("state", data.toBase64Encoding());

@@ -51,7 +51,7 @@ struct Session
     Player player;
     std::unique_ptr<Rack> rack = std::make_unique<Rack>();
     String warning;
-    bool protect = false;
+    bool protect = false, hidden = false;
 
     explicit Session (File folder) : dir (folder)
     {
@@ -70,6 +70,7 @@ struct Session
             loading.deleteFile();
             return;
         }
+        hidden = settings->getBoolAttribute ("startHidden");
         auto mode = settings->getIntAttribute ("mode", 1);
         if (mode == 1 && working.existsAsFile()) load (working);
         if (mode == 2) load (favorite (settings->getStringAttribute ("startup")));
@@ -146,7 +147,11 @@ struct Session
             size_t i = 0;
             for (auto* item : xml->getChildIterator())
             {
-                if (item->getBoolAttribute ("open")) rack->slots[i].show();
+                if (item->getBoolAttribute ("open"))
+                {
+                    if (hidden) rack->slots[i].reopen = true;
+                    else rack->slots[i].show();
+                }
                 ++i;
             }
         }

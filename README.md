@@ -40,4 +40,15 @@ Local files live in `~/Library/Jamitosis` on macOS or `%APPDATA%\Jamitosis` on W
 
 Run the executable directly with `--check <instrument.vst3> [effect.vst3]` using absolute paths for offline MIDI rendering and state reload. On macOS the executable is inside `Jamitosis.app/Contents/MacOS/`. The `--smoke <instrument.vst3> <effect.vst3>` test opens native editors and checks two favorites and startup in a temporary directory. Close the regular app first.
 
-This build targets stereo instruments and effects. Plug-ins run in-process and can interrupt or crash the host. Large patches may pause the UI. A failed load leaves the previous rack intact. Cross-platform recall, hardware reconnection and sleep recovery need testing on actual setups. Background mode, tray controls and launch at login are planned.
+This build targets stereo instruments and effects. Plug-ins run in-process and can interrupt or crash the host. Large patches may pause the UI. A failed load leaves the previous rack intact. Cross-platform recall, hardware reconnection and sleep recovery need testing on actual setups. See below for background controls.
+
+## V1.1 background controls
+
+Close the rack to keep playing. Click the waveform in the Mac menu bar or right-click it in the Windows system tray. On Windows, left-click restores the window. On Mac, the Dock icon disappears while the rack is hidden.
+
+- **Show Jamitosis** brings back the rack and previously visible plug-in editors.
+- **Favorites**, **Master volume**, **Audio & MIDI** and **Panic** are available from the menu. Selecting a favorite replaces the current working sound.
+- **Keep running when window closes** is on by default. Turn it off for quit-on-close.
+- **Launch at login** is optional and uses macOS 13+ Login Items or the current Windows user's startup registry entry. Place the app in a stable location first. macOS may require approval in System Settings.
+- **Start hidden** applies to every launch, independently of launch at login. Choose the startup sound under **On launch** in the rack.
+- **Quit Jamitosis** saves the session and releases the audio device. Use this before upgrading or running tests.
