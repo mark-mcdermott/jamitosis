@@ -52,3 +52,14 @@ Close the rack to keep playing. Click the waveform in the Mac menu bar or right-
 - **Launch at login** is optional and uses macOS 13+ Login Items or the current Windows user's startup registry entry. Place the app in a stable location first. macOS may require approval in System Settings.
 - **Start hidden** applies to every launch, independently of launch at login. Choose the startup sound under **On launch** in the rack.
 - **Quit Jamitosis** saves the session and releases the audio device. Use this before upgrading or running tests.
+
+## V1.2 mixer
+
+Open **Mixer** from the rack or tray. Closing the console keeps its processing active. Window visibility is a local preference. Save or update a favorite to store its mix. Earlier favorites load with flat EQ and all effects in series. Older builds cannot read newly saved version 2 racks.
+
+- **Insert** runs in rack order. Its fader controls the level feeding subsequent devices. M bypasses that insert, and S isolates selected inserts within the chain.
+- **Send / return** taps the signal after all inserts, before the dry channel. Set the effect itself to 100% wet to avoid doubling the dry signal. Send sets the input level, initially −12 dB. The fader controls the return. Dry and return M/S buttons work independently of insert solo.
+- **EQ** toggles 80 Hz and 12 kHz shelves and a swept mid (100 Hz to 8 kHz, Q 1). Each band has ±15 dB of adjustment. Double-click knobs or faders to reset. Pan adjusts stereo balance. The fader minimum silences the channel.
+- **Master** follows the rack and tray volume. The stereo meters show peak levels and briefly flag clipping. Boosting EQ or summing returns can clip, so leave headroom.
+
+Run the executable with `--check` alone for deterministic offline mixer tests without installed plug-ins.

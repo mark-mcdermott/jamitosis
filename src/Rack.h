@@ -1,5 +1,5 @@
 #pragma once
-#include <juce_audio_utils/juce_audio_utils.h>
+#include "Channel.h"
 
 namespace jam {
 using namespace juce;
@@ -10,6 +10,7 @@ struct Player : AudioProcessorPlayer
 {
     std::atomic<float> gain { 0.5f };
     std::atomic<bool> activity { false };
+    Meter meter;
     float last = 0;
     std::atomic<bool> muted { true };
     String preferred;
@@ -38,6 +39,7 @@ struct Player : AudioProcessorPlayer
         if (muted.load()) { buffer.clear(); last = 0; return; }
         buffer.applyGainRamp (0, n, last, target);
         last = target;
+        meter.measure (buffer);
     }
 
     void panic()
@@ -72,6 +74,8 @@ struct Slot
     std::unique_ptr<Editor> editor;
     bool bypass = false;
     bool reopen = false;
+    std::shared_ptr<Mix> mix = std::make_shared<Mix>();
+    Graph::Node::Ptr strip, feed;
 
     void hideEditor()
     {
@@ -96,12 +100,15 @@ struct Rack
     Graph graph;
     Graph::Node::Ptr midi, output;
     std::vector<Slot> slots;
+    std::shared_ptr<Mix> master = std::make_shared<Mix>();
+    Graph::Node::Ptr bus;
     using IO = Graph::AudioGraphIOProcessor;
     static constexpr auto batch = Graph::UpdateKind::none;
 
     Rack()
     {
         graph.setPlayConfigDetails (0, 2, 44100, 512);
+        bus = graph.addNode (std::make_unique<Channel> (master));
         midi = graph.addNode (std::make_unique<IO> (IO::midiInputNode));
         output = graph.addNode (std::make_unique<IO> (IO::audioOutputNode));
     }
@@ -111,18 +118,48 @@ struct Rack
         for (auto c : graph.getConnections()) graph.removeConnection (c, batch);
         if (! slots.empty())
         {
-            auto prev = slots.front().node->nodeID;
+            auto& dry = slots.front();
             graph.addConnection ({{midi->nodeID, Graph::midiChannelIndex},
-                                  {prev, Graph::midiChannelIndex}}, batch);
-            auto connect = [&] (Graph::NodeID next)
+                                  {dry.node->nodeID, Graph::midiChannelIndex}}, batch);
+            auto link = [&] (const Graph::Node::Ptr& from, const Graph::Node::Ptr& to)
             {
                 for (int c = 0; c < 2; ++c)
-                    graph.addConnection ({{prev, c}, {next, c}}, batch);
-                prev = next;
+                    graph.addConnection ({{from->nodeID, c}, {to->nodeID, c}}, batch);
             };
+            bool soloPaths = dry.mix->solo, soloInserts = false;
             for (size_t i = 1; i < slots.size(); ++i)
-                if (! slots[i].bypass) connect (slots[i].node->nodeID);
-            connect (output->nodeID);
+            {
+                auto& fx = slots[i];
+                if (! fx.bypass && fx.mix->solo)
+                    (fx.mix->parallel ? soloPaths : soloInserts) = true;
+            }
+
+            // Serial inserts form one source. Each return taps it pre-fader.
+            auto source = dry.node;
+            for (size_t i = 1; i < slots.size(); ++i)
+            {
+                auto& fx = slots[i];
+                if (fx.bypass || fx.mix->parallel || fx.mix->mute || (soloInserts && ! fx.mix->solo)) continue;
+                fx.mix->silent = false;
+                link (source, fx.node);
+                link (fx.node, fx.strip);
+                source = fx.strip;
+            }
+            dry.mix->silent = dry.mix->mute || (soloPaths && ! dry.mix->solo);
+            link (source, dry.strip);
+            link (dry.strip, bus);
+            for (size_t i = 1; i < slots.size(); ++i)
+            {
+                auto& fx = slots[i];
+                if (fx.bypass || ! fx.mix->parallel) continue;
+                fx.mix->silent = fx.mix->mute || (soloPaths && ! fx.mix->solo);
+                link (source, fx.feed);
+                link (fx.feed, fx.node);
+                link (fx.node, fx.strip);
+                link (fx.strip, bus);
+            }
+            master->silent = master->mute;
+            link (bus, output);
         }
         graph.rebuild();
     }
@@ -131,6 +168,8 @@ struct Rack
     {
         slots[i].editor.reset();
         graph.removeNode (slots[i].node, batch);
+        graph.removeNode (slots[i].strip, batch);
+        if (slots[i].feed) graph.removeNode (slots[i].feed, batch);
         slots.erase (slots.begin() + (int) i);
     }
 
@@ -155,8 +194,11 @@ struct Rack
         }
         if (instrument && ! slots.empty()) remove (0);
         auto node = graph.addNode (std::move (p), {}, batch);
-        slots.insert (instrument ? slots.begin() : slots.end(),
-                      Slot { desc, node, nullptr, state && state->getBoolAttribute ("bypass") });
+        Slot slot {desc, node, nullptr, state && state->getBoolAttribute ("bypass")};
+        if (state) slot.mix->load (*state);
+        slot.strip = graph.addNode (std::make_unique<Channel> (slot.mix), {}, batch);
+        if (! instrument) slot.feed = graph.addNode (std::make_unique<Channel> (slot.mix, true), {}, batch);
+        slots.insert (instrument ? slots.begin() : slots.end(), std::move (slot));
         wire();
         return {};
     }
@@ -164,12 +206,14 @@ struct Rack
     Xml snapshot (float gain)
     {
         auto xml = std::make_unique<XmlElement> ("rack");
-        xml->setAttribute ("version", 1);
+        xml->setAttribute ("version", 2);
+        master->save (*xml);
         xml->setAttribute ("gain", (double) gain);
         for (auto& s : slots)
         {
             auto* item = xml->createNewChildElement ("device");
             item->addChildElement (s.desc.createXml().release());
+            s.mix->save (*item);
             item->setAttribute ("bypass", s.bypass);
             item->setAttribute ("open", s.reopen || (s.editor && s.editor->isVisible()));
             MemoryBlock data;

@@ -1,5 +1,5 @@
 #pragma once
-#include "Session.h"
+#include "Mixer.h"
 
 namespace jam {
 struct Panel : Component, Timer, ListBoxModel
@@ -11,6 +11,8 @@ struct Panel : Component, Timer, ListBoxModel
                effect {"+ Effect"}, audio {"Audio & MIDI"}, panic {"Panic"}, retry {"Reload session"};
     Label status, level, startLabel, signal;
     Slider gain;
+    TextButton mixerButton {"Mixer"};
+    std::unique_ptr<Mixer> mixer;
     ListBox list {"Rack", this};
     StringArray ids;
     std::unique_ptr<DialogWindow> settingsWindow;
@@ -24,6 +26,12 @@ struct Panel : Component, Timer, ListBoxModel
         for (Component* c : std::initializer_list<Component*> {&sounds, &startup, &name, &saveAs,
              &update, &erase, &instrument, &effect, &audio, &panic, &retry, &status, &level, &startLabel,
              &signal, &gain, &list}) addAndMakeVisible (c);
+        addAndMakeVisible (mixerButton);
+        mixerButton.onClick = [this]
+        {
+            s.settings->setAttribute ("mixer", ! (mixer && mixer->isVisible()));
+            updateMixer();
+        };
         list.setColour (ListBox::backgroundColourId, ink);
         list.setRowHeight (60);
         signal.setText ("MIDI", dontSendNotification);
@@ -172,9 +180,23 @@ struct Panel : Component, Timer, ListBoxModel
         }
     }
 
+    void updateMixer()
+    {
+        if (s.hidden || ! s.settings->getBoolAttribute ("mixer"))
+        {
+            mixer.reset();
+            return;
+        }
+        if (! mixer) mixer = std::make_unique<Mixer> (s, gain);
+        else mixer->rebuild();
+        mixer->setVisible (true);
+        mixer->toFront (false);
+    }
+
     void refresh()
     {
         resized();
+        updateMixer();
         list.updateContent();
         list.repaint();
         gain.setValue (s.player.gain.load() * 100, dontSendNotification);
@@ -313,6 +335,7 @@ struct Panel : Component, Timer, ListBoxModel
         update.setBounds (w-184, 68, 78, 34);
         instrument.setBounds (24, 122, 164, 32);
         effect.setBounds (196, 122, 98, 32);
+        mixerButton.setBounds (302, 122, 90, 32);
         retry.setBounds (w-170, 122, 146, 32);
         list.setBounds (24, getNumRows() ? 168 : 210, w-48, h-318);
         startLabel.setBounds (20, h-91, 82, 32);

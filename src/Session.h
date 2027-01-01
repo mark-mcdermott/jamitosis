@@ -5,8 +5,10 @@ namespace jam {
 inline String restore (Rack& next, VST3PluginFormat& format, const XmlElement& xml,
                        double rate, int block)
 {
-    if (! xml.hasTagName ("rack") || xml.getIntAttribute ("version") != 1)
+    const auto version = xml.getIntAttribute ("version");
+    if (! xml.hasTagName ("rack") || (version != 1 && version != 2))
         return "Unsupported session";
+    next.master->load (xml);
     for (auto* item : xml.getChildIterator())
     {
         PluginDescription desc;

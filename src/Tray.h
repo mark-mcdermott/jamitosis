@@ -61,6 +61,7 @@ struct Tray final : SystemTrayIconComponent
         window.setVisible (true);
         window.setMinimised (false);
         window.toFront (true);
+        panel.updateMixer();
         for (auto& slot : s.rack->slots)
             if (slot.reopen) slot.show();
     }
@@ -69,6 +70,7 @@ struct Tray final : SystemTrayIconComponent
     {
         if (! getNativeHandle()) { showRack(); return; }
         s.hidden = true;
+        panel.updateMixer();
         if (panel.settingsWindow) panel.settingsWindow->setVisible (false);
         for (auto& slot : s.rack->slots) slot.hideEditor();
         window.setVisible (false);
@@ -105,6 +107,11 @@ struct Tray final : SystemTrayIconComponent
             volume.addItem (String (i) + "%", true, panel.gain.getValue() == i,
                             [this, i] { panel.gain.setValue (i, sendNotificationSync); });
         menu.addSubMenu ("Master volume (" + String (roundToInt (panel.gain.getValue())) + "%)", volume);
+        menu.addItem ("Mixer", true, panel.mixer && panel.mixer->isVisible(), [this]
+        {
+            if (s.hidden) { s.settings->setAttribute ("mixer", true); showRack(); }
+            else panel.mixerButton.onClick();
+        });
         menu.addItem ("Audio & MIDI...", [this] { showRack(); panel.audio.onClick(); });
         menu.addItem ("Panic", [this] { s.player.panic(); });
         menu.addSeparator();

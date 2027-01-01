@@ -4,8 +4,12 @@ using namespace jam;
 struct App : JUCEApplication
 {
     const String getApplicationName() override { return "Jamitosis"; }
-    const String getApplicationVersion() override { return "1.1.0"; }
-    bool moreThanOneInstanceAllowed() override { return getCommandLineParameterArray()[0] == "--smoke"; }
+    const String getApplicationVersion() override { return "1.2.0"; }
+    bool moreThanOneInstanceAllowed() override
+    {
+        auto command = getCommandLineParameterArray()[0];
+        return command == "--smoke" || command == "--check";
+    }
     struct Window : DocumentWindow
     {
         Window (File folder) : DocumentWindow ("Jamitosis", Colour (0xff14171c), allButtons)
@@ -67,6 +71,20 @@ struct App : JUCEApplication
                     return;
                 }
                 host.rack->slots.back().show();
+                if (i == 2)
+                {
+                    panel.mixerButton.onClick();
+                    auto& strips = panel.mixer->strips;
+                    strips[1]->route.setSelectedId (2, sendNotificationSync);
+                    strips[1]->mid.setValue (-3, sendNotificationSync);
+                    strips[2]->fader.setValue (-6, sendNotificationSync);
+                    if (std::abs (host.player.gain.load() - 0.501f) > 0.002f)
+                    {
+                        setApplicationReturnValue (9);
+                        quit();
+                        return;
+                    }
+                }
                 panel.name.setText (i == 1 ? "Dry" : "Wet");
                 panel.saveFavorite (false);
             }
@@ -83,6 +101,8 @@ struct App : JUCEApplication
                 auto& wet = static_cast<Panel*> (window->getContentComponent())->s;
                 ok = ok && wet.rack->slots.size() == 2 && wet.rack->slots[1].editor != nullptr;
                 auto& ui = *static_cast<Panel*> (window->getContentComponent());
+                ok = ok && ui.mixer && ui.mixer->isVisible() && wet.rack->slots[1].mix->parallel
+                     && wet.rack->slots[1].mix->mid == -3 && ui.mixer->strips.size() == 3;
                 window->attachTray();
                 auto* device = wet.devices.getCurrentAudioDevice();
                 auto* graph = &wet.rack->graph;
