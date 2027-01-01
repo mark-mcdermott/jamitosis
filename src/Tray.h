@@ -4,6 +4,7 @@
 
 namespace jam {
 #if JUCE_MAC
+void setDockPresence (bool);
 bool loginEnabled();
 String setLogin (bool);
 #elif JUCE_WINDOWS
@@ -55,7 +56,7 @@ struct Tray final : SystemTrayIconComponent
     {
         s.hidden = false;
        #if JUCE_MAC
-        Process::setDockIconVisible (true);
+        if (! JUCEApplication::getInstance()->moreThanOneInstanceAllowed()) setDockPresence (true);
        #endif
         Process::makeForegroundProcess();
         window.setVisible (true);
@@ -75,7 +76,7 @@ struct Tray final : SystemTrayIconComponent
         for (auto& slot : s.rack->slots) slot.hideEditor();
         window.setVisible (false);
        #if JUCE_MAC
-        Process::setDockIconVisible (false);
+        setDockPresence (false);
        #endif
     }
 

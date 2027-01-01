@@ -1,5 +1,5 @@
 #pragma once
-#include "Hardware.h"
+#include "Mixer.h"
 
 namespace jam {
 struct RackFace : Component
@@ -82,7 +82,13 @@ struct RackFace : Component
             for (int i = 1; i < (int) rack.slots.size(); ++i)
                 if (rack.slots[(size_t) i].mix->parallel == (group == 1))
                 {
-                    if (! counts[group]++) { headers[group] = y; y += 28; }
+                    if (! counts[group]++ && (! group || rack.foldReturns
+                        || std::count_if (rack.slots.begin()+1, rack.slots.end(),
+                            [] (const Slot& fx) { return fx.mix->parallel; }) > 1))
+                    {
+                        headers[group] = y;
+                        y += 28;
+                    }
                     if (! (group ? rack.foldReturns : rack.foldInserts)) add (i);
                 }
         }
@@ -160,10 +166,10 @@ struct RackFace : Component
             g.setColour (group ? hw.amber : hw.blue);
             arrow (g, 61,y+12,group ? rack.foldReturns : rack.foldInserts);
             g.setFont (FontOptions (12, Font::bold));
-            g.drawText ((group ? "SEND RETURNS    /    " : "INSERTS    /    ") + String (counts[group]),
+            g.drawText ((group ? "RETURNS    /    " : "INSERTS    /    ") + String (counts[group]),
                         78,y,w-100,24,Justification::centredLeft);
             g.setColour (Colour (0xff9ba4a9));
-            g.drawText (group ? "Parallel   /   Set plug-ins to 100% wet" : "Serial   /   Drag headers to reorder",
+            g.drawText (group ? "" : "Serial   /   Drag headers to reorder",
                         w-302,y,285,24,Justification::centredRight);
         }
         for (auto* row : rows)
@@ -187,7 +193,7 @@ struct RackFace : Component
             g.drawText (i ? "FX " + String (i).paddedLeft ('0',2) : "INST",92,y,50,44,Justification::centredLeft);
             g.setColour (slot.bypass ? Colours::grey : hw.ivory);
             g.setFont (FontOptions (20, Font::bold));
-            g.drawText (slot.desc.name,151,y,w-422,44,Justification::centredLeft);
+            g.drawText (slot.title(),151,y,w-(i ? 422 : 497),44,Justification::centredLeft);
             button (g,"Editor",w-262,y+9,74,hw.ivory);
             if (i)
             {
@@ -196,9 +202,10 @@ struct RackFace : Component
             }
             else
             {
+                button (g,"Name",w-334,y+9,65,hw.ivory);
                 g.setColour (Colour (0xffaeb8b8));
                 g.setFont (FontOptions (13));
-                g.drawText (slot.desc.manufacturerName,w-174,y,156,44,Justification::centredRight);
+                g.drawText (slot.title() == slot.desc.name ? slot.desc.manufacturerName : slot.desc.name,w-174,y,156,44,Justification::centredRight);
             }
             if (! slot.folded)
             {
@@ -274,6 +281,25 @@ struct RackFace : Component
         }
     }
 
+    void renameInstrument (Slot& slot)
+    {
+        auto* dialog = new AlertWindow ("Instrument name", "Leave blank to use the plug-in name or reported preset.",
+                                        MessageBoxIconType::NoIcon, this);
+        dialog->addTextEditor ("title", slot.alias, "Display name");
+        dialog->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
+        dialog->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+        SafePointer<RackFace> safe (this);
+        dialog->enterModalState (true, ModalCallbackFunction::create ([safe, dialog, mix = slot.mix] (int result)
+        {
+            if (! safe || result != 1) return;
+            auto& slots = safe->session.rack->slots;
+            if (slots.empty() || slots.front().mix != mix) return;
+            slots.front().alias = dialog->getTextEditorContents ("title").trim().substring (0, 100);
+            slots.front().refreshTitle();
+            safe->changed();
+        }), true);
+    }
+
     void mouseDown (const MouseEvent& e) override
     {
         auto& rack = *session.rack;
@@ -290,7 +316,8 @@ struct RackFace : Component
             {
                 int i = row->index, x = e.x-getWidth();
                 auto& slot = rack.slots[(size_t) i];
-                if (x >= -262 && x <= -188) slot.show();
+                if (! i && x >= -334 && x <= -269) renameInstrument (slot);
+                else if (x >= -262 && x <= -188) slot.show();
                 else if (i && x >= -180 && x <= -98) { slot.bypass = ! slot.bypass; rack.wire(); repaint(); }
                 else if (i && x >= -90 && x <= -14) { rack.remove ((size_t) i); rack.wire(); changed(); }
                 else drag = target = i;

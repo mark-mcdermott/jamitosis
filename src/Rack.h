@@ -87,6 +87,27 @@ struct Slot
     std::shared_ptr<Mix> mix = std::make_shared<Mix>();
     Graph::Node::Ptr strip, feed;
 
+    String alias, program;
+
+    String title() const
+    {
+        if (alias.isNotEmpty()) return alias;
+        return program.isNotEmpty() ? program : desc.name;
+    }
+
+    bool refreshTitle()
+    {
+        if (! desc.name.containsIgnoreCase ("Kontakt") || alias.isNotEmpty()) return false;
+        auto* p = node->getProcessor();
+        const auto index = p->getCurrentProgram();
+        auto reported = isPositiveAndBelow (index, p->getNumPrograms()) ? p->getProgramName (index).trim() : String();
+        if (reported.startsWithIgnoreCase ("MIDI channel ") || reported.startsWithIgnoreCase ("Kontakt") || reported.startsWithIgnoreCase ("Program ")
+            || reported.equalsIgnoreCase ("Default") || reported.equalsIgnoreCase ("Init")) reported.clear();
+        if (reported == program) return false;
+        program = reported;
+        return true;
+    }
+
     void hideEditor()
     {
         if (editor && editor->isVisible())
@@ -207,6 +228,8 @@ struct Rack
         auto node = graph.addNode (std::move (p), {}, batch);
         Slot slot {desc, node, nullptr, state && state->getBoolAttribute ("bypass")};
         if (state) slot.mix->load (*state);
+        if (state) slot.alias = state->getStringAttribute ("alias");
+        if (instrument) slot.refreshTitle();
         slot.folded = state && state->getBoolAttribute ("folded");
         slot.strip = graph.addNode (std::make_unique<Channel> (slot.mix), {}, batch);
         if (! instrument) slot.feed = graph.addNode (std::make_unique<Channel> (slot.mix, true), {}, batch);
@@ -228,6 +251,7 @@ struct Rack
             auto* item = xml->createNewChildElement ("device");
             item->addChildElement (s.desc.createXml().release());
             s.mix->save (*item);
+            if (s.alias.isNotEmpty()) item->setAttribute ("alias", s.alias);
             item->setAttribute ("folded", s.folded);
             item->setAttribute ("bypass", s.bypass);
             item->setAttribute ("open", s.reopen || (s.editor && s.editor->isVisible()));

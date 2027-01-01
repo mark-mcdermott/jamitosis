@@ -4,7 +4,7 @@ using namespace jam;
 struct App : JUCEApplication
 {
     const String getApplicationName() override { return "Jamitosis"; }
-    const String getApplicationVersion() override { return "1.3.0"; }
+    const String getApplicationVersion() override { return "1.4.0"; }
     bool moreThanOneInstanceAllowed() override
     {
         auto command = getCommandLineParameterArray()[0];
@@ -46,6 +46,9 @@ struct App : JUCEApplication
     void initialise (const String&) override
     {
         auto args = getCommandLineParameterArray();
+       #if JUCE_MAC
+        if (moreThanOneInstanceAllowed()) setDockPresence (false);
+       #endif
         if (args[0] == "--check")
         {
             args.remove (0);
@@ -73,6 +76,7 @@ struct App : JUCEApplication
                 host.rack->slots.back().show();
                 if (i == 2)
                 {
+                    host.rack->slots.front().alias = "Test patch";
                     panel.mixerButton.onClick();
                     auto& strips = panel.mixer->strips;
                     strips[1]->route.setSelectedId (2, sendNotificationSync);
@@ -125,6 +129,10 @@ struct App : JUCEApplication
             panel.sounds.setSelectedItemIndex (panel.ids.indexOf (
                 host.settings->getStringAttribute ("startup")) == 0 ? 1 : 0, sendNotificationSync);
             panel.audio.onClick();
+            panel.settingsWindow->closeButtonPressed();
+            if (panel.settingsWindow->isVisible()) { setApplicationReturnValue (13); quit(); return; }
+            panel.audio.onClick();
+            if (! panel.settingsWindow->isVisible()) { setApplicationReturnValue (14); quit(); return; }
             Timer::callAfterDelay (1200, [this, temp]
             {
                 auto& dry = static_cast<Panel*> (window->getContentComponent())->s;
@@ -134,7 +142,7 @@ struct App : JUCEApplication
                 auto& wet = static_cast<Panel*> (window->getContentComponent())->s;
                 ok = ok && wet.rack->slots.size() == 2 && wet.rack->slots[1].editor != nullptr;
                 auto& ui = *static_cast<Panel*> (window->getContentComponent());
-                ok = ok && ui.mixer && ui.mixer->isVisible() && wet.rack->slots[1].mix->parallel
+                ok = ok && ui.mixer && ui.mixer->strips[0]->title == "Test patch" && ui.mixer->isVisible() && wet.rack->slots[1].mix->parallel
                      && wet.rack->slots[1].mix->mid == -3 && ui.mixer->strips.size() == 3;
                 window->attachTray();
                 auto* device = wet.devices.getCurrentAudioDevice();

@@ -2,6 +2,21 @@
 #include "RackFace.h"
 
 namespace jam {
+struct AudioSettings final : DialogWindow
+{
+    AudioSettings() : DialogWindow ("Audio & MIDI", Colour (0xff262c35), true) {}
+    void closeButtonPressed() override { setVisible (false); }
+    bool keyPressed (const KeyPress& key) override
+    {
+        if (key == KeyPress ('w', ModifierKeys::commandModifier, 0))
+        {
+            closeButtonPressed();
+            return true;
+        }
+        return DialogWindow::keyPressed (key);
+    }
+};
+
 struct Panel : Component, Timer, MidiKeyboardState::Listener
 {
     Session s;
@@ -24,7 +39,7 @@ struct Panel : Component, Timer, MidiKeyboardState::Listener
     std::unique_ptr<DialogWindow> settingsWindow;
     int ticks = 0;
     bool midiActive = false;
-    const Colour mint {0xff80e7bc}, ink {0xff14171c}, slate {0xff262c35};
+    const Colour mint {0xff80e7bc}, ink {0xff14171c};
 
     explicit Panel (File folder) : s (folder)
     {
@@ -114,7 +129,7 @@ struct Panel : Component, Timer, MidiKeyboardState::Listener
         {
             if (! settingsWindow)
             {
-                settingsWindow = std::make_unique<DialogWindow> ("Audio & MIDI", slate, true);
+                settingsWindow = std::make_unique<AudioSettings>();
                 auto* chooser = new AudioDeviceSelectorComponent (s.devices, 0, 0, 2, 2, true, false, true, false);
                 chooser->setSize (480, 440);
                 settingsWindow->setUsingNativeTitleBar (true);
@@ -302,6 +317,15 @@ struct Panel : Component, Timer, MidiKeyboardState::Listener
         }
         if (++ticks % 8 == 0)
         {
+            if (isShowing() && ! s.rack->slots.empty())
+            {
+                auto& instrumentSlot = s.rack->slots.front();
+                if (instrumentSlot.refreshTitle())
+                {
+                    face.repaint();
+                    if (mixer) mixer->refreshTitle();
+                }
+            }
             s.checkOutput();
             if (s.player.muted.load() || ! s.devices.getCurrentAudioDevice())
                 message ("Output unavailable or muted. Check Audio & MIDI.");

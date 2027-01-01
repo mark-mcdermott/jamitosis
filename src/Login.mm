@@ -1,7 +1,14 @@
+#import <AppKit/AppKit.h>
 #import <ServiceManagement/ServiceManagement.h>
 #include <juce_core/juce_core.h>
 
 namespace jam {
+void setDockPresence (bool show)
+{
+    const auto policy = show ? NSApplicationActivationPolicyRegular : NSApplicationActivationPolicyAccessory;
+    if (NSApp.activationPolicy != policy) [NSApp setActivationPolicy:policy];
+}
+
 bool loginEnabled()
 {
     if (@available(macOS 13.0, *))

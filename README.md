@@ -71,3 +71,11 @@ Click a device header to fold it or open its channel controls. **Editor** opens 
 The rack and mixer share EQ, balance, send and level settings. Double-click a dial to reset it. Save or update a favorite to keep the fold layout with that sound. **Keys** shows or hides the playable piano independently of the favorite. The piano also displays incoming notes.
 
 The native rack uses an original generated material atlas embedded at build time. No external asset folder is needed at runtime.
+
+## V1.4 mixer and instrument labels
+
+The mixer shares the rack's walnut rails, metal faces and rotary controls. A single return connects directly by cable without a group heading. The mixer still shows routing and wet-mix guidance.
+
+Click **Name** on the instrument to label a patch in the rack and mixer. This label stays with your session and any favorites saved or updated afterward. Clear the field to restore automatic naming. Kontakt may report a generic MIDI program instead of the loaded instrument, so change a manual label when changing patches inside Kontakt.
+
+Close **Audio & MIDI** with its window close button, Escape or Cmd/Ctrl+W. Closing this window leaves audio running.
