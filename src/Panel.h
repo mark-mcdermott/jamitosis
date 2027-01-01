@@ -56,9 +56,10 @@ struct Panel : Component, Timer, ListBoxModel
             if (id.isEmpty()) return;
             String prompt = "Delete \"" + sounds.getText() + "\" from Favorites? The current rack will stay open.";
             if (isStartup (id)) prompt += " Startup will switch to Resume last session.";
+            SafePointer<Panel> safe (this);
             AlertWindow::showOkCancelBox (MessageBoxIconType::WarningIcon, "Delete favorite?",
                 prompt, "Delete", "Cancel", this,
-                ModalCallbackFunction::create ([safe = SafePointer<Panel> (this), id] (int result)
+                ModalCallbackFunction::create ([safe, id] (int result)
                 {
                     if (safe && result == 1) safe->deleteFavorite (id);
                 }));
